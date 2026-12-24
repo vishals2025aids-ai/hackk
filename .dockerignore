@@ -1,0 +1,10 @@
+.git
+.gitignore
+.pytest_cache
+__pycache__
+*.py[cod]
+.venv
+.env
+README.md
+evaluation/results/*
+!evaluation/results/.gitkeep

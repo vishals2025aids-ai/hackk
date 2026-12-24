@@ -1,0 +1,27 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+# Local environment and secret files
+.env
+.env.*
+!.env.example
+.envrc
+*.pem
+*.key
+
+# Local logs
+*.log
+
+# Editor and OS metadata
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+.coverage
+htmlcov/
+*.egg-info/
+evaluation/results/*
+!evaluation/results/.gitkeep
