@@ -75,6 +75,7 @@ class Investigator:
         input_tokens_available = False
         output_tokens_available = False
         retrieved_runbooks: list[RunbookReference] = []
+        seen_tool_calls: set[tuple[str, str]] = set()
         AI_INVESTIGATIONS_TOTAL.inc()
         log_event(
             logging.INFO,
@@ -90,6 +91,13 @@ class Investigator:
 
         try:
             for round_number in range(1, self._max_rounds + 1):
+                log_event(
+                    logging.INFO,
+                    "ai_investigation_round_started",
+                    investigation_id=investigation_id,
+                    round_number=round_number,
+                    max_rounds=self._max_rounds,
+                )
                 response = self._llm_client.complete(
                     messages,
                     self._tool_registry.definitions,
@@ -104,11 +112,39 @@ class Investigator:
                     AI_OUTPUT_TOKENS_TOTAL.inc(response.output_tokens)
 
                 if response.tool_calls:
+                    log_event(
+                        logging.INFO,
+                        "ai_investigation_round_decision",
+                        investigation_id=investigation_id,
+                        round_number=round_number,
+                        decision="execute_tools",
+                        requested_tools=[tc.name for tc in response.tool_calls],
+                    )
                     if round_number >= self._max_rounds:
-                        raise MaximumInvestigationRoundsError(
-                            "The investigation exceeded its bounded tool rounds"
+                        log_event(
+                            logging.INFO,
+                            "ai_investigation_round_decision",
+                            investigation_id=investigation_id,
+                            round_number=round_number,
+                            decision="force_final_diagnosis_no_tools",
                         )
-                    messages.append(response.assistant_message)
+                        messages.append(
+                            {
+                                "role": "user",
+                                "content": (
+                                    "You have reached the maximum number of tool rounds. "
+                                    "Using only the telemetry and evidence already collected, "
+                                    "return your final JSON diagnosis now."
+                                ),
+                            }
+                        )
+                        response = self._llm_client.complete(messages, [])
+                        if response.tool_calls:
+                            raise MaximumInvestigationRoundsError(
+                                "The investigation exceeded its bounded tool rounds"
+                            )
+                    else:
+                        messages.append(response.assistant_message)
                     for tool_call in response.tool_calls:
                         tool_call_count += 1
                         tool_sequence.append(tool_call.name)
@@ -135,12 +171,28 @@ class Investigator:
                             )
                             if not isinstance(arguments, dict):
                                 raise ValueError("Tool arguments must be a JSON object")
-                            result = self._tool_registry.execute(tool_call.name, arguments)
-                            if tool_call.name == "search_runbooks":
-                                self._record_retrieved_runbooks(result, retrieved_runbooks)
-                            if tool_call.name not in tools_used:
-                                tools_used.append(cast(ToolName, tool_call.name))
-                            tool_succeeded = True
+                            canonical_args = json.dumps(
+                                arguments, sort_keys=True, separators=(",", ":")
+                            )
+                            call_key = (tool_call.name, canonical_args)
+                            if call_key in seen_tool_calls:
+                                result = {
+                                    "status": "duplicate_skipped",
+                                    "message": (
+                                        "This exact tool call with identical arguments was already "
+                                        "executed. Use the previous result and produce your final "
+                                        "JSON diagnosis."
+                                    ),
+                                }
+                                tool_succeeded = True
+                            else:
+                                seen_tool_calls.add(call_key)
+                                result = self._tool_registry.execute(tool_call.name, arguments)
+                                if tool_call.name == "search_runbooks":
+                                    self._record_retrieved_runbooks(result, retrieved_runbooks)
+                                if tool_call.name not in tools_used:
+                                    tools_used.append(cast(ToolName, tool_call.name))
+                                tool_succeeded = True
                         except (json.JSONDecodeError, ValueError) as exc:
                             raise InvalidToolRequestError(
                                 f"Invalid JSON arguments for tool: {tool_call.name}"
@@ -183,7 +235,8 @@ class Investigator:
                                 "content": json.dumps(result, default=str, separators=(",", ":")),
                             }
                         )
-                    continue
+                    if response.tool_calls:
+                        continue
 
                 guidance_only_tools = {
                     "search_runbooks",
@@ -206,7 +259,8 @@ class Investigator:
                             ),
                         }
                     )
-                    continue
+                    if response.tool_calls:
+                        continue
 
                 try:
                     diagnosis = self._parse_diagnosis(
@@ -231,7 +285,8 @@ class Investigator:
                             ),
                         }
                     )
-                    continue
+                    if response.tool_calls:
+                        continue
                 duration_ms = round((perf_counter() - started_at) * 1000, 3)
                 diagnosis = diagnosis.model_copy(
                     update={
@@ -306,7 +361,8 @@ class Investigator:
                 candidates = []
             for candidate in candidates:
                 if not isinstance(candidate, dict):
-                    continue
+                    if response.tool_calls:
+                        continue
                 reference = (candidate.get("title"), candidate.get("source"))
                 if reference in available and candidate not in selected:
                     selected.append({"title": str(reference[0]), "source": str(reference[1])})

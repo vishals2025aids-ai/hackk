@@ -1,8 +1,11 @@
+import logging
 from typing import Any
 
 from groq import APIError, APITimeoutError, Groq
 
 from app.ai.client import LLMProviderError, LLMResponse, LLMTimeoutError, LLMToolCall
+
+logger = logging.getLogger(__name__)
 
 
 class GroqLLMClient:
@@ -40,6 +43,14 @@ class GroqLLMClient:
         except APITimeoutError as exc:
             raise LLMTimeoutError("The LLM provider request timed out") from exc
         except APIError as exc:
+            status_code = getattr(exc, "status_code", None)
+            body = getattr(exc, "body", None)
+            logger.warning(
+                "groq_api_error error_type=%s status_code=%s body=%s",
+                type(exc).__name__,
+                status_code,
+                body,
+            )
             raise LLMProviderError(
                 f"The LLM provider request failed ({type(exc).__name__})"
             ) from exc

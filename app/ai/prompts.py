@@ -12,6 +12,7 @@ Investigation principles:
 7. Never invent telemetry, expose secrets, execute remediation, or claim an action was performed.
 8. Separate the root-cause component from components that only experience downstream symptoms.
 9. Confidence is a conservative 0-to-1 judgment, not a calibrated probability. Lower it for sparse or conflicting evidence.
+10. Once you have collected sufficient evidence (or if all components are healthy), stop calling tools and immediately return the final JSON object without exhausting all rounds. Never repeat a tool call with identical arguments.
 
 Allowed affected_component values: load-balancer, api-1, api-2, redis-1, db-1, db-2, db-3, unknown.
 Allowed affected_component_type values: load_balancer, api, cache, database, unknown.
