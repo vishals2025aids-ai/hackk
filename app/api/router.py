@@ -113,3 +113,23 @@ def create_checkout(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Redis is unavailable; checkout was not completed",
         ) from exc
+
+
+@api_router.get("/incidents/detected")
+def list_detected_incidents() -> list[dict[str, object]]:
+    from app.incidents.detector import incident_detector
+
+    return [incident.model_dump() for incident in incident_detector.list_incidents()]
+
+
+@api_router.post("/incidents/detected/{incident_id}/resolve")
+def resolve_detected_incident(incident_id: str) -> dict[str, object]:
+    from app.incidents.detector import incident_detector
+
+    resolved = incident_detector.resolve_incident(incident_id)
+    if resolved is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Detected incident not found",
+        )
+    return resolved.model_dump()

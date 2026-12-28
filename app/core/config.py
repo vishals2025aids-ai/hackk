@@ -156,6 +156,26 @@ class Settings(BaseSettings):
         ge=1.0,
         le=120.0,
     )
+    auto_detection_enabled: bool = Field(
+        default=True,
+        validation_alias="AUTO_DETECTION_ENABLED",
+    )
+    auto_detection_interval_seconds: float = Field(
+        default=15.0,
+        validation_alias="AUTO_DETECTION_INTERVAL_SECONDS",
+        ge=1.0,
+        le=300.0,
+    )
+    auto_investigation_enabled: bool = Field(
+        default=False,
+        validation_alias="AUTO_INVESTIGATION_ENABLED",
+    )
+    auto_investigation_cooldown_seconds: float = Field(
+        default=60.0,
+        validation_alias="AUTO_INVESTIGATION_COOLDOWN_SECONDS",
+        ge=0.0,
+        le=3600.0,
+    )
     prometheus_url: str = Field(
         default="http://localhost:9090",
         validation_alias="PROMETHEUS_URL",

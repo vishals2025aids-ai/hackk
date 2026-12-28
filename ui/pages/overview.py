@@ -113,3 +113,28 @@ def render(client: BackendClient) -> None:
             {"cpu_percent": "CPU"},
             y_label="Percent",
         )
+
+    st.subheader("Auto-Detected Incidents")
+    try:
+        detected = backend.get_json("/incidents/detected")
+    except Exception:
+        detected = []
+    if not detected:
+        st.caption("No auto-detected incidents recorded yet.")
+    else:
+        for inc in detected[:10]:
+            inc_id = inc.get("incident_id", "")
+            res_status = inc.get("resolution_status", "open")
+            st.markdown(
+                f"- **{inc.get('component_id')}** (`{inc.get('failure_type')}`, "
+                f"severity: `{inc.get('severity')}`) · ID: `{inc_id}` · "
+                f"Detected: `{inc.get('detected_at')}` · "
+                f"Status: `{res_status}` · "
+                f"Investigation: `{inc.get('investigation_status')}` · "
+                f"Root Cause: `{inc.get('root_cause') or 'pending'}` · "
+                f"Approval: `{inc.get('approval_status', 'pending').upper()}`"
+            )
+            if res_status == "open" and inc_id:
+                if st.button("Resolve", key=f"resolve_{inc_id}"):
+                    backend.post_json(f"/incidents/detected/{inc_id}/resolve", {})
+                    st.rerun()

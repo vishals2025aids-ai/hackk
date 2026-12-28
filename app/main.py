@@ -30,8 +30,20 @@ def create_app(*, run_startup: bool = True) -> FastAPI:
         try:
             if run_startup:
                 initialize_database()
+            detector_task = None
+            if run_startup and settings.auto_detection_enabled:
+                import asyncio
+                from app.incidents.detector import incident_detector
+
+                detector_task = asyncio.create_task(
+                    incident_detector.run_loop(settings.auto_detection_interval_seconds)
+                )
             log_event(logging.INFO, "application_started", **deployment_fields)
-            yield
+            try:
+                yield
+            finally:
+                if detector_task is not None:
+                    detector_task.cancel()
         except Exception as exc:
             log_event(
                 logging.ERROR,
