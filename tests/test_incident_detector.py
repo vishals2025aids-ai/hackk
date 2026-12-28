@@ -213,3 +213,24 @@ def test_resolve_incident_allows_redetection_and_per_component_cooldown() -> Non
     second = detector.evaluate_once()
     assert len(second) == 1
     assert second[0].incident_id != first[0].incident_id
+
+
+def test_detector_reads_topology_node_component_id_field() -> None:
+    shared_redis = _FakeRedis()
+    snapshots = [
+        {"nodes": [{"component_id": "db-2", "status": "healthy"}]},
+        {"nodes": [{"component_id": "db-2", "status": "degraded"}]},
+    ]
+    idx = 0
+
+    def snap():
+        nonlocal idx
+        v = snapshots[min(idx, len(snapshots) - 1)]
+        idx += 1
+        return v
+
+    detector = IncidentDetector(snapshot_fn=snap, redis_client=shared_redis, auto_investigate=False)
+    assert detector.evaluate_once() == []
+    created = detector.evaluate_once()
+    assert len(created) == 1
+    assert created[0].component_id == "db-2"

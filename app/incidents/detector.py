@@ -104,7 +104,7 @@ class IncidentDetector:
         snapshot = self._snapshot_fn()
         created: list[DetectedIncident] = []
         for node in snapshot.get("nodes", []):
-            comp_id = node.get("id")
+            comp_id = node.get("component_id") or node.get("id")
             status = node.get("status", "healthy")
             if not comp_id:
                 continue
