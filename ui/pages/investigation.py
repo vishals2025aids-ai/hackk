@@ -99,6 +99,29 @@ def _render_result(result: InvestigationResult) -> None:
         st.markdown(f"{index}. {action}")
     st.warning("Recommended actions only. No automated remediation is performed.")
 
+    if result.approval_package:
+        pkg = result.approval_package
+        st.subheader("Human Approval Package")
+        st.warning(
+            f"Approval Status: {pkg.approval_status.upper()} — "
+            "Explicit human approval is required before any remediation."
+        )
+        st.markdown(
+            f"**Root Cause:** `{pkg.root_cause}` · "
+            f"**Component:** `{pkg.affected_component}` · "
+            f"**Confidence:** `{pkg.confidence:.2f}`"
+        )
+        st.markdown(f"**Potential Impact:** {pkg.potential_impact}")
+        st.markdown("**Risks:**")
+        for risk in pkg.risks:
+            st.markdown(f"- {risk}")
+        st.markdown("**Validation Plan:**")
+        for step in pkg.validation_steps:
+            st.markdown(f"- {step}")
+        st.markdown("**Rollback Plan:**")
+        for step in pkg.rollback_plan:
+            st.markdown(f"- {step}")
+
     with st.expander("Investigation Trace"):
         for index, tool in enumerate(result.tools_used, start=1):
             st.write(f"{index}. {_TOOL_ACTIONS.get(tool, 'Used a read-only tool')}")

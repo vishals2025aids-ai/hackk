@@ -126,6 +126,23 @@ class InvestigationStats(APIModel):
     output_tokens: int | None = None
 
 
+class HumanApprovalPackage(APIModel):
+    incident_id: str
+    root_cause: str
+    failure_type: str
+    affected_component: str
+    confidence: float
+    evidence: list[InvestigationEvidence] = Field(default_factory=list)
+    impacted_components: list[str] = Field(default_factory=list)
+    recommended_actions: list[str] = Field(default_factory=list)
+    risks: list[str] = Field(default_factory=list)
+    potential_impact: str = ""
+    validation_steps: list[str] = Field(default_factory=list)
+    rollback_plan: list[str] = Field(default_factory=list)
+    requires_human_approval: bool = True
+    approval_status: str = "pending"
+
+
 class InvestigationResult(APIModel):
     summary: str
     root_cause: str
@@ -145,6 +162,7 @@ class InvestigationResult(APIModel):
     tools_used: list[str]
     runbook_references: list[RunbookReference] = Field(default_factory=list)
     investigation_stats: InvestigationStats | None = None
+    approval_package: HumanApprovalPackage | None = None
 
 
 ComponentType = Literal["load_balancer", "api", "cache", "database"]

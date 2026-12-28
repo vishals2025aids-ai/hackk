@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from app.ai.client import LLMClient
 from app.ai.prompts import SYSTEM_PROMPT
 from app.ai.schemas import (
+    HumanApprovalPackage,
     InvestigationRequest,
     InvestigationResponse,
     InvestigationStats,
@@ -308,6 +309,35 @@ class Investigator:
                     if response.tool_calls:
                         continue
                 duration_ms = round((perf_counter() - started_at) * 1000, 3)
+                impacted = ", ".join(diagnosis.impacted_components) or "downstream services"
+                approval_package = HumanApprovalPackage(
+                    incident_id=investigation_id,
+                    root_cause=diagnosis.root_cause,
+                    failure_type=diagnosis.failure_type,
+                    affected_component=diagnosis.affected_component,
+                    confidence=diagnosis.confidence,
+                    evidence=diagnosis.evidence,
+                    impacted_components=diagnosis.impacted_components,
+                    recommended_actions=diagnosis.recommended_actions,
+                    risks=[
+                        f"Applying changes to {diagnosis.affected_component} may cause brief service interruption.",
+                        f"Unverified remediation could prolong {diagnosis.failure_type.value} on {impacted}.",
+                    ],
+                    potential_impact=(
+                        f"Remediation targets {diagnosis.affected_component} ({diagnosis.failure_type.value}); "
+                        f"downstream impact affects {impacted}."
+                    ),
+                    validation_steps=[
+                        f"Verify {diagnosis.affected_component} health and latency metrics stabilize after action.",
+                        f"Confirm {impacted} error rates and response times return to baseline.",
+                    ],
+                    rollback_plan=[
+                        f"Revert any configuration or traffic-routing changes applied to {diagnosis.affected_component}.",
+                        "Restore previous healthy state and re-run read-only health/metrics checks.",
+                    ],
+                    requires_human_approval=True,
+                    approval_status="pending",
+                )
                 diagnosis = diagnosis.model_copy(
                     update={
                         "investigation_stats": InvestigationStats(
@@ -318,7 +348,8 @@ class Investigator:
                             tool_sequence=tool_sequence,
                             input_tokens=input_tokens if input_tokens_available else None,
                             output_tokens=output_tokens if output_tokens_available else None,
-                        )
+                        ),
+                        "approval_package": approval_package,
                     }
                 )
                 log_event(

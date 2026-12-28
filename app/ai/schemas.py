@@ -106,6 +106,23 @@ _COMPONENT_TYPES: dict[str, str] = {
 }
 
 
+class HumanApprovalPackage(StrictModel):
+    incident_id: str = Field(min_length=1, max_length=128)
+    root_cause: RootCause
+    failure_type: DiagnosisFailureType
+    affected_component: AffectedComponent
+    confidence: float = Field(ge=0.0, le=1.0)
+    evidence: list[InvestigationEvidence] = Field(max_length=20)
+    impacted_components: list[ComponentId] = Field(default_factory=list, max_length=7)
+    recommended_actions: list[str] = Field(max_length=10)
+    risks: list[str] = Field(min_length=1, max_length=10)
+    potential_impact: str = Field(min_length=1, max_length=1_000)
+    validation_steps: list[str] = Field(min_length=1, max_length=10)
+    rollback_plan: list[str] = Field(min_length=1, max_length=10)
+    requires_human_approval: Literal[True] = True
+    approval_status: Literal["pending"] = "pending"
+
+
 class InvestigationResponse(StrictModel):
     summary: str = Field(min_length=1, max_length=2_000)
     affected_component: AffectedComponent
@@ -119,6 +136,7 @@ class InvestigationResponse(StrictModel):
     runbook_references: list[RunbookReference] = Field(default_factory=list, max_length=10)
     root_cause: RootCause = RootCause.UNKNOWN
     investigation_stats: InvestigationStats | None = None
+    approval_package: HumanApprovalPackage | None = None
 
     @model_validator(mode="after")
     def validate_and_derive_compatibility(self) -> "InvestigationResponse":
