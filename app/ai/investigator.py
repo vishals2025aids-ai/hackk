@@ -110,6 +110,15 @@ class Investigator:
                     output_tokens += response.output_tokens
                     output_tokens_available = True
                     AI_OUTPUT_TOKENS_TOTAL.inc(response.output_tokens)
+                if response.input_tokens is not None or response.output_tokens is not None:
+                    log_event(
+                        logging.INFO,
+                        "ai_investigation_round_tokens",
+                        investigation_id=investigation_id,
+                        round_number=round_number,
+                        input_tokens=response.input_tokens,
+                        output_tokens=response.output_tokens,
+                    )
 
                 if response.tool_calls:
                     log_event(
@@ -197,8 +206,16 @@ class Investigator:
                             raise InvalidToolRequestError(
                                 f"Invalid JSON arguments for tool: {tool_call.name}"
                             ) from exc
-                        except (UnknownToolError, InvalidToolArgumentsError) as exc:
+                        except UnknownToolError as exc:
                             raise InvalidToolRequestError(str(exc)) from exc
+                        except InvalidToolArgumentsError as exc:
+                            if tool_call.name not in tools_used:
+                                tools_used.append(cast(ToolName, tool_call.name))
+                            result = {
+                                "error": "invalid_tool_arguments",
+                                "message": str(exc),
+                            }
+                            tool_succeeded = False
                         except ToolExecutionError as exc:
                             if tool_call.name not in tools_used:
                                 tools_used.append(cast(ToolName, tool_call.name))
@@ -227,12 +244,15 @@ class Investigator:
                             tool_name=tool_call.name,
                             duration_ms=duration_ms,
                         )
+                        serialized_result = json.dumps(result, default=str, separators=(",", ":"))
+                        if len(serialized_result) > 1800:
+                            serialized_result = serialized_result[:1800] + "...[truncated]"
                         messages.append(
                             {
                                 "role": "tool",
                                 "tool_call_id": tool_call.id,
                                 "name": tool_call.name,
-                                "content": json.dumps(result, default=str, separators=(",", ":")),
+                                "content": serialized_result,
                             }
                         )
                     if response.tool_calls:
@@ -347,7 +367,15 @@ class Investigator:
         if not content:
             raise MalformedDiagnosisError("The model returned no final diagnosis")
         try:
-            payload = json.loads(content)
+            cleaned = content.strip()
+            if cleaned.startswith("```"):
+                lines = cleaned.splitlines()
+                if lines and lines[0].startswith("```"):
+                    lines = lines[1:]
+                if lines and lines[-1].strip() == "```":
+                    lines = lines[:-1]
+                cleaned = "\n".join(lines).strip()
+            payload = json.loads(cleaned)
             if not isinstance(payload, dict):
                 raise ValueError("Diagnosis must be a JSON object")
             # The application, not the model, is authoritative about executed tools.
@@ -361,14 +389,32 @@ class Investigator:
                 candidates = []
             for candidate in candidates:
                 if not isinstance(candidate, dict):
-                    if response.tool_calls:
-                        continue
+                    continue
                 reference = (candidate.get("title"), candidate.get("source"))
                 if reference in available and candidate not in selected:
                     selected.append({"title": str(reference[0]), "source": str(reference[1])})
             payload["runbook_references"] = selected
+            source_aliases = {
+                "component_health": "health",
+                "service_health": "health",
+                "component_metrics": "metrics",
+                "recent_metrics": "metrics",
+                "prometheus": "metrics",
+                "recent_logs": "logs",
+                "request_trace": "trace",
+            }
+            for item in payload.get("evidence", []):
+                if isinstance(item, dict) and isinstance(item.get("source"), str):
+                    item["source"] = source_aliases.get(item["source"], item["source"])
             return InvestigationResponse.model_validate(payload)
         except (json.JSONDecodeError, ValidationError, ValueError) as exc:
+            log_event(
+                logging.WARNING,
+                "ai_diagnosis_parse_failed",
+                error_type=type(exc).__name__,
+                error_detail=str(exc)[:500],
+                raw_preview=content[:300],
+            )
             raise MalformedDiagnosisError(
                 "The model returned a diagnosis that did not match the required schema"
             ) from exc

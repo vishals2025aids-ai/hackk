@@ -35,7 +35,7 @@ class ComponentMetricsArguments(ComponentArguments):
 
 
 class CompareComponentsArguments(StrictArguments):
-    component_ids: list[ComponentId] = Field(min_length=2, max_length=7)
+    component_ids: list[ComponentId] = Field(min_length=1, max_length=7)
     metrics: list[ComparableMetric] = Field(default_factory=list, max_length=8)
     time_window: TimeWindow = "5m"
 
@@ -106,6 +106,13 @@ def compare_components(arguments: BaseModel) -> dict[str, Any]:
             {name: values.get(name) for name in filters.metrics} if filters.metrics else values
         )
         comparisons.append({"component_id": component_id, "metrics": selected})
+    if len(filters.component_ids) == 1:
+        return {
+            "time_window": filters.time_window,
+            "comparison_performed": False,
+            "note": "Single component provided; returning component metrics without peer comparison.",
+            "components": comparisons,
+        }
     return {
         "time_window": filters.time_window,
         "peer_types_match": len(component_types) == 1,

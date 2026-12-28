@@ -59,8 +59,9 @@ def build_tool_registry(
         ToolSpec(
             name="compare_components",
             description=(
-                "Compare selected metrics for two to seven allow-listed components. Prefer "
-                "sibling comparisons such as DB-1/DB-2/DB-3 or API-1/API-2."
+                "Compare selected metrics for 2 to 7 allow-listed components (e.g. "
+                "component_ids=['db-1', 'db-2', 'db-3'] or ['api-1', 'api-2']). "
+                "If 1 component_id is passed, returns that component's metrics without comparison."
             ),
             arguments_model=CompareComponentsArguments,
             handler=compare_components,
