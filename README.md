@@ -404,7 +404,7 @@ For private/local development:
 ```env
 LLM_PROVIDER=groq
 GROQ_API_KEY=your_groq_api_key
-GROQ_MODEL=qwen/qwen3.6-27b
+GROQ_MODEL=openai/gpt-oss-120b
 BYOK_ONLY=false
 ```
 
@@ -413,7 +413,7 @@ BYOK_ONLY=false
 | Area           | Technologies                                                   |
 | -------------- | -------------------------------------------------------------- |
 | Backend        | Python 3.12, FastAPI, SQLAlchemy, Pydantic                     |
-| AI             | Qwen via Groq, direct tool calling, RAG, sentence-transformers |
+| AI             | `openai/gpt-oss-120b` via Groq, direct tool calling, RAG, sentence-transformers |
 | Data           | PostgreSQL, pgvector, Redis                                    |
 | Observability  | Prometheus, structured logging, request correlation            |
 | Infrastructure | Docker Compose, Nginx                                          |
@@ -434,7 +434,7 @@ Clone the repository:
 
 ```bash
 git clone <repository-url>
-cd hitter
+cd ai-incident-lab-master
 cp .env.example .env
 ```
 
@@ -443,7 +443,7 @@ Configure the LLM:
 ```env
 LLM_PROVIDER=groq
 GROQ_API_KEY=your_groq_api_key
-GROQ_MODEL=qwen/qwen3.6-27b
+GROQ_MODEL=openai/gpt-oss-120b
 BYOK_ONLY=false
 ```
 
@@ -523,3 +523,29 @@ Evaluation results may vary between model runs and should be interpreted as perf
 - larger runbook corpus
 - confidence calibration
 - human-approved remediation workflows
+
+
+---
+
+## Automatic Incident Detection & Lifecycle
+
+- **Background Detector (`app/incidents/detector.py`):** Polls `get_topology()` every `AUTO_DETECTION_INTERVAL_SECONDS` (default `15s`) when `AUTO_DETECTION_ENABLED=true`, detecting `healthy -> degraded` and `healthy -> unhealthy` transitions across API, PostgreSQL, and Redis nodes.
+- **Redis Persistence & Deduplication:** Incidents are stored in Redis (`detected_incidents:records` + `detected_incidents:order`) so they are shared across `api-1` and `api-2` and survive API restarts. Atomic `SET NX` locks prevent duplicate open incidents for the same ongoing anomaly.
+- **Lifecycle Endpoints:**
+  - `GET /incidents/detected` — List auto-detected incidents.
+  - `POST /incidents/detected/{incident_id}/resolve` — Mark an incident resolved and clear its open-incident lock.
+
+## Human Approval Package & Safety
+
+- Every completed AI investigation generates a structured `HumanApprovalPackage` (`app/ai/schemas.py`) containing `incident_id`, `root_cause`, `failure_type`, `affected_component`, `confidence`, `evidence`, `impacted_components`, `recommended_actions`, `risks`, `potential_impact`, `validation_steps`, `rollback_plan`, `requires_human_approval=True`, and `approval_status="pending"`.
+- **No Automatic Remediation:** All investigation and monitoring tools are strictly read-only. No automated restarts, failovers, or database changes are executed without explicit human approval.
+
+## Verified Test Results
+
+- **Focused Unit & Regression Suite** (`pytest tests/test_groq_final_synthesis.py tests/test_compare_components.py tests/test_human_approval_package.py tests/test_incident_detector.py -v`): **11 passed**.
+- **End-to-End `slow_database` Verification:** Automatic detector created an open `db-2` (`high_latency`) incident in Redis, and `POST /ai/investigate` identified `db-2` (`slow_database`, confidence `0.85`) with `api-1` and `api-2` as impacted components.
+
+## Limitations & Future Scope
+
+- `AUTO_INVESTIGATION_ENABLED` defaults to `false` to conserve Groq TPM quota during idle periods.
+- Approval actions in the UI currently display the pending `HumanApprovalPackage`; executing approved remediation playbooks is planned for future work.
