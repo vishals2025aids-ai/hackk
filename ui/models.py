@@ -132,7 +132,7 @@ class HumanApprovalPackage(APIModel):
     failure_type: str
     affected_component: str
     confidence: float
-    evidence: list[InvestigationEvidence] = Field(default_factory=list)
+    evidence: list[Evidence] = Field(default_factory=list)
     impacted_components: list[str] = Field(default_factory=list)
     recommended_actions: list[str] = Field(default_factory=list)
     risks: list[str] = Field(default_factory=list)
